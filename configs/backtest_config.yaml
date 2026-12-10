@@ -1,0 +1,35 @@
+# Portfolio construction, market impact, and net-of-cost backtest parameters
+
+universe:
+  assets: ["SHY", "IEF", "TLT", "SPY"]
+  cash_proxy: "SHY"
+
+optimizer:
+  cvar_alpha: 0.95
+  lambda_risk: 2.0
+  lambda_tc: 0.0015
+  min_weight: 0.0
+  max_weight: 0.60
+  target_vol_annual: 0.10
+  scenario_window_days: 126
+  solver: "CLARABEL"
+
+market_impact:
+  initial_aum: 100000000.0  # $100M institutional portfolio
+  impact_coeff_y: 0.5
+  adv_window_days: 20
+  max_participation_rate: 0.05
+  half_spread_bps:
+    SHY: 0.5
+    IEF: 1.0
+    TLT: 1.5
+    SPY: 0.5
+
+backtest:
+  rebalance_frequency: "W-FRI"  # Daily ("D") or Weekly ("W-FRI")
+  execution_lag_days: 1
+  annualization_factor: 252
+
+paper_trading:
+  ledger_path: "paper_trading/ledger.sqlite"
+  default_model: "monotonic_lgbm"

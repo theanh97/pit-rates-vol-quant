@@ -1,0 +1,54 @@
+name: Daily Paper Trading Pipeline
+
+on:
+  schedule:
+    # 17:30 EST (22:30 UTC) Monday through Friday after US market close
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run without committing ledger updates"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+jobs:
+  paper-trade:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Execute daily paper trading cycle
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python -m paper_trading.runner --dry-run
+          else
+            python -m paper_trading.runner
+          fi
+
+      - name: Commit updated SQLite ledger
+        if: github.event.inputs.dry_run != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -f paper_trading/ledger.sqlite ]; then
+            git add paper_trading/ledger.sqlite
+            git diff --cached --quiet || git commit -m "chore(paper-trading): update daily ledger $(date -u +'%Y-%m-%d')"
+            git push
+          fi

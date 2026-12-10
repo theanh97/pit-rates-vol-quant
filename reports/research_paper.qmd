@@ -1,0 +1,106 @@
+---
+title: "Point-in-Time Multi-Asset Rates & Volatility Forecasting: Econometric-ML Hybrids, Tail-Risk Allocation, and Market Impact"
+author: "Quantitative Research Engineering"
+date: last-modified
+format:
+  html:
+    toc: true
+    theme: cosmo
+    code-fold: true
+execute:
+  echo: false
+  warning: false
+---
+
+## 1. Executive Summary
+
+This research paper presents the empirical architecture and out-of-sample evaluation of **`pit-rates-vol-quant`**, an institutional quantitative research framework designed to forecast **US Treasury realized volatility**, **yield curve term-structure dynamics**, and **cross-asset tail risk**.
+
+Key methodological pillars:
+
+1. **Strict Point-in-Time (PIT) Bitemporal Data Alignment:** Macroeconomic indicators (`PAYEMS`, `CPIAUCSL`, `DFF`) are stored with separate `observation_date` and `realtime_start` axes in DuckDB and joined to market calendars via `ASOF JOIN`, eliminating revision and publication-lag look-ahead bias.
+2. **Econometric + ML + Deep Learning Hybrid Architecture:** Dynamic Nelson-Siegel yield curve factors (Level, Slope, Curvature), Heterogeneous Autoregressive (HAR) volatility components, PIT macro surprises, and Amihud illiquidity feed into fixed econometric benchmarks (`Random Walk`, `HAR-RV`, `GARCH(1,1)`), regularized ML (`Ridge`, `Monotonic LightGBM`, `Quantile LightGBM`), and PyTorch sequence models (`N-BEATS`, `PatchTST`).
+3. **Rigorous Statistical Audit:** Models are evaluated via **Purged & Embargoed Walk-Forward Cross-Validation**, compared using **Diebold-Mariano (Newey-West + HLN)** tests and the **Hansen-Lunde-Nason Model Confidence Set (MCS)**, and audited by an automated **Future Perturbation Test** ($< 10^{-12}$ tolerance).
+4. **Net-of-Cost Portfolio Construction:** Forecasts drive a convex **CVXPY Mean-CVaR** portfolio over Treasury and equity ETFs (`SHY`, `IEF`, `TLT`, `SPY`) subject to an $L_1$ turnover penalty, volatility targeting, and a non-linear **Square-Root Market Impact** execution cost model.
+
+---
+
+## 2. Economic Hypothesis & Term-Structure Dynamics
+
+Fixed-income volatility exhibits strong persistence across heterogeneous trading horizons (daily, weekly, and monthly) while responding asymmetrically to macroeconomic surprises, monetary policy shifts, and cross-asset liquidity stress. Decomposing the Treasury curve into orthogonal **Nelson-Siegel** factors ($\beta_0$ Level, $\beta_1$ Slope, $\beta_2$ Curvature) isolates duration and curve-steepening regimes without overfitting raw maturity collinearity.
+
+![Dynamic Nelson-Siegel Term-Structure Factors](figures/nelson_siegel_factors.png)
+
+---
+
+## 3. Out-of-Sample Forecast Comparison (DM Test & MCS)
+
+All candidate models are evaluated strictly out-of-sample under Purged & Embargoed Walk-Forward CV, removing every training observation whose forward label window $[t+1, t+h]$ overlaps with the test fold start date.
+
+```{python}
+import pandas as pd
+from pathlib import Path
+
+summary_path = Path("figures/forecast_summary.csv")
+if summary_path.exists():
+    df = pd.read_csv(summary_path)
+    display(df.round(4))
+else:
+    print("Run `python -m reports.generate_figures` to populate forecast_summary.csv.")
+```
+
+---
+
+## 4. Feature Attribution (SHAP Analysis)
+
+Imposing positive monotonic constraints on lagged realized and implied volatility features (`rv_1d`, `rv_5d`, `rv_22d`, `VIX`, `MOVE`) prevents gradient-boosted trees from fitting spurious non-monotonic noise in low signal-to-noise regimes.
+
+![SHAP Feature Attribution](figures/shap_attribution.png)
+
+---
+
+## 5. Net-of-Cost Portfolio Construction & Market Impact
+
+At each rebalance date, the portfolio optimizer solves the Rockafellar-Uryasev Mean-CVaR problem with $L_1$ turnover regularization:
+
+$$
+\max_{w_t} \quad w_t^\top \hat{\mu}_t - \lambda_{\text{risk}} \operatorname{CVaR}_{\alpha}(w_t) - \lambda_{\text{tc}} \|w_t - w_{t-1}\|_1
+$$
+
+Execution slippage is modeled realistically via half bid-ask spreads plus square-root market impact:
+
+$$
+\text{Total Cost}_{i,t} = \frac{1}{2}\text{Spread}_{i,t} |\Delta Q_{i,t}| + Y \cdot \hat{\sigma}_{i,t} \sqrt{\frac{|\Delta Q_{i,t}|}{\text{ADV}_{i,t}}} |\Delta Q_{i,t}|
+$$
+
+![Gross vs. Net-of-Cost Cumulative Growth](figures/equity_curve_net_of_cost.png)
+
+```{python}
+bt_path = Path("figures/backtest_summary.csv")
+if bt_path.exists():
+    bt_df = pd.read_csv(bt_path, index_col=0)
+    display(bt_df.round(4))
+```
+
+---
+
+## 6. Macroeconomic Regime Analysis
+
+Strategy resilience is decomposed across monetary policy and volatility regimes (Rate Hiking Cycles, Rate Cutting Cycles, and Liquidity/Vol Crises) to verify that tail-risk control holds during fixed-income drawdowns.
+
+![Net-of-Cost Sharpe Ratio by Macro Regime](figures/regime_sharpe.png)
+
+```{python}
+reg_path = Path("figures/regime_summary.csv")
+if reg_path.exists():
+    reg_df = pd.read_csv(reg_path)
+    display(reg_df.round(4))
+```
+
+---
+
+## 7. Limitations & Future Research
+
+- **Intraday Realized Measures:** Incorporating 5-minute high-frequency Treasury futures (`ZN`, `ZB`) returns would sharpen the daily $RV_t^{(d)}$ estimator relative to daily close-to-close yield changes.
+- **Options-Implied Skew for Rates:** Extending `SKEW/VIX` equity tail indicators with swaption smile risk-reversals can improve early warning of duration convexity events.
+- **Live Paper Trading Audit:** Ongoing daily execution via `.github/workflows/daily_paper_trade.yml` logs real-time signals and simulated fills into `paper_trading/ledger.sqlite` for true forward out-of-sample verification.

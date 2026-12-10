@@ -1,0 +1,34 @@
+# Environment & secrets
+.env
+*.env.local
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local data caches & DuckDB files
+data/
+data_cache/
+*.duckdb
+*.duckdb.wal
+
+# Quarto build outputs
+reports/_site/
+reports/*_files/
+*.html
+*.pdf
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

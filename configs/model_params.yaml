@@ -1,0 +1,79 @@
+# Feature engineering, modeling, and walk-forward validation parameters
+
+seed: 42
+
+features:
+  nelson_siegel_lambda: 0.0609
+  rv_windows: [1, 5, 22]
+  amihud_window: 20
+  adv_window: 20
+  surprise_zscore_window: 24
+  vol_zscore_window: 63
+  forecast_horizon_days: 5
+  primary_rate_series: "DGS10"
+
+walk_forward:
+  window_type: "expanding"  # "expanding" or "rolling"
+  min_train_days: 252
+  rolling_train_days: 504
+  test_step_days: 63
+  embargo_days: 5
+
+models:
+  har_rv:
+    use_log: false
+  garch:
+    p: 1
+    q: 1
+    vol_model: "GARCH"  # "GARCH" or "EGARCH"
+    dist: "normal"
+  ridge:
+    alpha: 10.0
+  elastic_net:
+    alpha: 0.1
+    l1_ratio: 0.5
+  lightgbm:
+    n_estimators: 200
+    learning_rate: 0.03
+    num_leaves: 15
+    min_child_samples: 25
+    subsample: 0.8
+    colsample_bytree: 0.8
+    reg_alpha: 1.0
+    reg_lambda: 5.0
+    monotonic_positive_features:
+      - "rv_1d"
+      - "rv_5d"
+      - "rv_22d"
+      - "VIX"
+      - "MOVE"
+  quantile_lgbm:
+    quantiles: [0.05, 0.50, 0.95]
+    n_estimators: 150
+    learning_rate: 0.03
+    num_leaves: 15
+    min_child_samples: 25
+  nbeats:
+    lookback_window: 22
+    hidden_size: 64
+    num_blocks: 3
+    epochs: 25
+    batch_size: 32
+    learning_rate: 0.001
+    patience: 5
+  patchtst:
+    lookback_window: 22
+    patch_len: 5
+    stride: 2
+    d_model: 32
+    nhead: 4
+    num_layers: 2
+    epochs: 25
+    batch_size: 32
+    learning_rate: 0.001
+    patience: 5
+
+stat_tests:
+  mcs_alpha: 0.05
+  mcs_n_bootstrap: 500
+  mcs_block_length: 10
